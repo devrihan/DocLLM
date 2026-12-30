@@ -1,95 +1,91 @@
-# 📘 DocLLM: Your Intelligent Document Assistant
+# DocLLM
 
-**DocLLM** is a powerful document analysis tool built using **Streamlit** and **LangChain** that allows users to upload PDF documents and ask questions about the content. The app leverages **Ollama** for natural language processing and **gTTS** for text-to-speech functionality, enabling seamless interaction and spoken responses.
+Ask a document a question and see the exact lines the answer came from. Each answer links to its sources, and following a link opens the page with those lines highlighted.
 
+![DocLLM walkthrough: opening a document, asking a question, following the answer to its highlighted source, seeing the retrieved chunks, and taking a quiz](docs/walkthrough.gif)
 
+*A 15-second tour using the sample handbook. The replies are real Gemini output, replayed with the waiting time cut.*
 
-## Features
+- **Read anything:** PDFs, scanned PDFs, Word files, text, Markdown and web pages
+- **Ask several together:** choose up to 10 documents and compare them in one chat
+- **Select to ask:** select text to explain, simplify, translate or ask about it
+- **See how it was found:** the chunks retrieved for each answer, with similarity scores
+- **Study:** flashcards and quizzes, on everything or one topic
+- **Listen:** answers in a natural voice, or a short two-person podcast with a linked transcript
 
-- Upload PDF documents for analysis.
-- Ask questions related to the uploaded document.
-- Get concise, factual answers based on the document content.
-- Receive responses in both text and audio (text-to-speech).
-- Easily view and interact with the AI-powered assistant.
+## Run it
 
+You need Node.js 22.13 or newer and a [Gemini API key](https://aistudio.google.com/apikey).
 
+```bash
+npm install
+cp .env.example .env.local   # then paste your key into GEMINI_API_KEY
+npm run dev
+```
 
-## Technologies Used
+Open http://localhost:3020 and add a document, or try the sample handbook.
 
-- **Streamlit**: Web framework for building interactive web applications.
-- **LangChain**: Framework for building applications with LLMs (Large Language Models).
-- **Ollama**: LLM for generating responses based on document context.
-- **gTTS (Google Text-to-Speech)**: Converts generated text into speech.
-- **PDFPlumber**: For extracting text from PDF files.
-- **InMemoryVectorStore**: Used to store document embeddings for fast retrieval and similarity search.
+### Without a key
 
+`npm run fake-ai` starts a local stand-in for Gemini. It only quotes matching sentences and plays a tone for speech, but every part of the app works against it. Put this in `.env.local`:
 
+```
+GEMINI_API_KEY=fake
+GEMINI_BASE_URL=http://127.0.0.1:8791
+```
 
-## Installation
+## Sign-in and usage limits
 
-### Requirements
+Reading documents needs no account. Anything that calls Gemini, and adding web pages, needs a Google sign-in and counts towards daily limits, per person and for everyone together.
 
-To run this app locally, you need to install the following dependencies:
+Without the two Supabase settings, `npm run dev` runs with no sign-in or limits, and a production build refuses to call Gemini.
 
-- Python 3.7 or higher
-- `pip`
+To turn it on:
 
-### Steps to Run
+1. In a Supabase project, run `supabase/migrations/20261230120000_usage_limits.sql` in the SQL editor.
+2. In Google Cloud, create an OAuth client of type "Web application". Add `https://<project-ref>.supabase.co/auth/v1/callback` as an authorized redirect URI.
+3. In Supabase, under Authentication, turn on the Google provider with that client's ID and secret. The limits only accept Google accounts, so a project that also allows email sign-ups can be shared.
+4. Under URL Configuration, add `http://localhost:3020/auth/callback**` to the redirect URLs, and the same for your live address.
+5. Put the project URL and publishable key in `.env.local` (see `.env.example`) and restart.
 
-1. **Clone the Repository:**
+To change a limit, edit `docllm_private.limits` in Supabase. It applies straight away.
 
-    ```bash
-    git clone https://github.com/your-repository-name/docllm.git
-    cd docllm
-    ```
+## How it works
 
-2. **Install the Dependencies:**
+DocLLM uses retrieval-augmented generation (RAG): it finds the relevant parts of a document first, then has the model answer from those parts only.
 
-    It’s recommended to use a virtual environment. If you don’t have `virtualenv` installed, you can install it via:
+1. **Read:** the browser extracts the text and splits it into numbered, sentence-sized passages, keeping each one's position. Scanned pages go through tesseract.js, also in the browser.
+2. **Chunk:** neighbouring passages are grouped into chunks of about 1,100 characters. Each chunk repeats the last passage of the one before, so ideas aren't cut in half.
+3. **Embed:** on the first question, each chunk becomes a 768-number vector with `gemini-embedding-2`. Vectors are kept in the browser and reused.
+4. **Retrieve:** the question is embedded too and compared with every chunk by cosine similarity. The 10 closest chunks are kept, plus the document's opening and at least two chunks from each document when asking several. Reference lists are left out unless the question asks about them.
+5. **Generate:** Gemini answers from those chunks and cites passages by number. The app turns the numbers into links and highlights.
 
-    ```bash
-    pip install virtualenv
-    ```
+"How this was found" under an answer lists the retrieved chunks with their similarity scores, and shows which ones the answer cited.
 
-    Then, create and activate your virtual environment:
+Flashcards, quizzes and podcasts cover a whole document rather than one question, so they read up to 120,000 characters of it directly. A quiz or card set on a topic uses retrieval.
 
-    ```bash
-    virtualenv venv
-    source venv/bin/activate  # On Windows: venv\Scripts\activate
-    ```
+If a Gemini model is busy or silent, the app moves on to the next of three models.
 
-3. **Install the Required Libraries:**
+Documents, chats and indexes are stored in the browser's IndexedDB. Text from the document goes to Gemini when you ask a question. On Gemini's free tier, Google may use that text to improve its products, so don't use confidential documents with a free key.
 
-    Install the required dependencies using `pip`:
+## Limits
 
-    ```bash
-    pip install -r requirements.txt
-    ```
+- Scans are read in English only, a few seconds per page. The language file is downloaded once from a CDN.
+- Web pages that need a login or build their text with scripts can't be read.
+- Gemini's free tier has request limits. Podcasts and spoken answers use them up fastest.
+- Files can be up to 50 MB.
+- Requests that fail because Gemini is busy still count towards the daily limits.
 
-4. **Run the Application:**
+## Code
 
-    After the dependencies are installed, run the Streamlit app:
-
-    ```bash
-    streamlit run app.py
-    ```
-
-    This will open the app in your browser. You can start uploading PDFs and asking questions.
-
-
-
-## Usage
-
-1. **Upload a PDF Document**: Click on the "Upload Research Document (PDF)" button to select your file.
-2. **Ask a Question**: Type your question in the text input box, and the app will analyze the document to provide an answer.
-3. **Listen to the Answer**: The answer will be displayed as text and also converted to speech for audio playback.
-
-## Acknowledgements
-
-- [Streamlit](https://streamlit.io/) for building interactive web apps.
-- [LangChain](https://langchain.com/) for powerful LLM integration.
-- [gTTS](https://gtts.readthedocs.io/en/latest/) for easy text-to-speech conversion.
-- [Ollama](https://ollama.com/) for advanced natural language processing.
-- [PDFPlumber](https://github.com/jsvine/pdfplumber) for extracting text from PDFs.
-
-
+| Path | What it does |
+|---|---|
+| `lib/ingest.ts`, `lib/pdf.ts`, `lib/ocr.ts`, `lib/passages.ts` | Read files into positioned passages |
+| `lib/fetch-page.ts` | Fetch web pages, refusing private network addresses |
+| `lib/search.ts` | Chunking, embedding and retrieval |
+| `lib/references.ts` | Finds reference lists so search can skip them |
+| `lib/store.ts` | Browser storage |
+| `app/api/` | Gemini calls, so the key stays on the server |
+| `lib/quota.ts`, `lib/supabase/`, `proxy.ts` | Sign-in and usage limits |
+| `components/` | Interface |
+| `legacy/` | The original Streamlit and Ollama version |
