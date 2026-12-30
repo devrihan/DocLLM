@@ -1,8 +1,8 @@
-import { getVectors, saveVectors } from "./store";
-import type { DocMeta, Passage } from "./types";
+import { getVectors, saveVectors, type Source } from "./store";
+import type { Passage } from "./types";
 
-/** Documents up to this size are sent whole, which answers better than search. */
-export const WHOLE_DOC_CHARS = 120_000;
+/** Up to this much text is sent whole, which answers better than search. */
+export const WHOLE_CHARS = 120_000;
 const CHUNK_CHARS = 1100;
 const BATCH = 50;
 const TOP_CHUNKS = 14;
@@ -32,7 +32,7 @@ function dot(a: Float32Array, b: Float32Array) {
   return sum;
 }
 
-function wait(ms: number, signal: AbortSignal) {
+export function wait(ms: number, signal: AbortSignal) {
   return new Promise<void>((resolve, reject) => {
     const timer = setTimeout(resolve, ms);
     signal.addEventListener("abort", () => {
@@ -67,43 +67,104 @@ export async function errorText(res: Response) {
   return body?.error ?? `The server returned an error (${res.status}). Try again.`;
 }
 
-/** Picks the passages the model should read to answer `question`. */
-export async function selectPassages(
-  doc: DocMeta,
-  passages: Passage[],
-  question: string,
-  previousQuestion: string | undefined,
-  signal: AbortSignal,
-  onStatus: (status: string) => void,
-): Promise<Passage[]> {
-  if (doc.chars <= WHOLE_DOC_CHARS) return passages;
-
+async function indexed(source: Source, signal: AbortSignal, onStatus: (status: string) => void) {
+  const { meta, passages } = source;
   const chunks = chunkPassages(passages);
-  const vectors = await getVectors(doc.id);
+  const vectors = await getVectors(meta.id);
   while (vectors.length < chunks.length) {
-    onStatus(`Indexing this long document, ${Math.round((vectors.length / chunks.length) * 100)}%`);
+    onStatus(`Indexing ${meta.name}, ${Math.round((vectors.length / chunks.length) * 100)}%`);
     const batch = chunks.slice(vectors.length, vectors.length + BATCH).map(({ from, to }) => {
       const text = passages.slice(from, to + 1).map((p) => p.text).join(" ");
-      return `title: ${doc.name} | text: ${text}`;
+      return `title: ${meta.name.slice(0, 200)} | text: ${text}`;
     });
     vectors.push(...(await embed(batch, signal)));
     // Saved after every batch, so an interrupted index picks up where it stopped.
-    await saveVectors(doc.id, vectors);
+    await saveVectors(meta.id, vectors);
   }
+  return chunks.map((chunk, i) => ({ passages: passages.slice(chunk.from, chunk.to + 1), vector: vectors[i] }));
+}
 
-  onStatus("Finding the relevant pages");
-  const query = previousQuestion ? `${previousQuestion} ${question}` : question;
-  const [q] = await embed([`task: question answering | query: ${query}`], signal);
-  const best = chunks
-    .map((chunk, i) => ({ chunk, score: dot(q, vectors[i]) }))
-    .sort((a, b) => b.score - a.score)
-    .slice(0, TOP_CHUNKS)
-    .map((r) => r.chunk);
+function merge(groups: Passage[][]) {
+  const byId = new Map(groups.flat().map((p) => [p.id, p]));
+  return [...byId.values()].sort((a, b) => a.id - b.id);
+}
 
-  // The opening usually says what the document is, which helps broad questions.
-  const ids = new Set<number>();
-  for (const { from, to } of [chunks[0], ...best]) {
-    for (let i = from; i <= to; i++) ids.add(i);
+const fits = (sources: Source[]) => sources.reduce((n, s) => n + s.meta.chars, 0) <= WHOLE_CHARS;
+
+/** Picks the passages the model should read to answer `query`. */
+export async function selectPassages(
+  sources: Source[],
+  query: string,
+  signal: AbortSignal,
+  onStatus: (status: string) => void,
+): Promise<Passage[]> {
+  if (fits(sources)) return sources.flatMap((s) => s.passages);
+
+  const perSource = [];
+  for (const source of sources) perSource.push(await indexed(source, signal, onStatus));
+
+  onStatus("Finding the relevant parts");
+  const [q] = await embed([`task: question answering | query: ${query.slice(0, 3500)}`], signal);
+  const ranked = perSource.map((chunks) =>
+    chunks
+      .map((c) => ({ passages: c.passages, score: dot(q, c.vector) }))
+      .sort((a, b) => b.score - a.score),
+  );
+  return merge([
+    // A document's opening usually says what it is, which helps broad questions.
+    ...perSource.map((chunks) => chunks[0].passages),
+    // Every document gets a say, so questions that compare them can be answered.
+    ...ranked.flatMap((r) => r.slice(0, 2).map((c) => c.passages)),
+    ...ranked.flat().sort((a, b) => b.score - a.score).slice(0, TOP_CHUNKS).map((c) => c.passages),
+  ]);
+}
+
+/** Picks passages spread evenly over everything, for study sets and podcasts. */
+export function samplePassages(sources: Source[]): Passage[] {
+  if (fits(sources)) return sources.flatMap((s) => s.passages);
+  const total = sources.reduce((n, s) => n + s.meta.chars, 0);
+  const share = (WHOLE_CHARS * 0.8) / total;
+  return merge(
+    sources.flatMap(({ passages }) => {
+      const chunks = chunkPassages(passages);
+      const count = Math.max(1, Math.floor(chunks.length * share));
+      return Array.from({ length: count }, (_, i) => {
+        const { from, to } = chunks[Math.floor((i * chunks.length) / count)];
+        return passages.slice(from, to + 1);
+      });
+    }),
+  );
+}
+
+export type ApiPassage = { id: number; place: string; text: string };
+
+/** Labels passages with where they are from, the way the API expects them. */
+export function forApi(sources: Source[], passages: Passage[]): ApiPassage[] {
+  const places = new Map<number, string>();
+  for (const { meta, passages: own } of sources) {
+    for (const p of own) {
+      const section = meta.sections?.[p.page - 1];
+      const where = meta.kind === "text" ? section && `section "${section.slice(0, 100)}"` : `page ${p.page}`;
+      const name = sources.length > 1 && `Document "${meta.name}"`;
+      places.set(p.id, [name, where].filter(Boolean).join(", "));
+    }
   }
-  return [...ids].sort((a, b) => a - b).map((i) => passages[i]);
+  return passages.map(({ id, text }) => ({ id, text, place: places.get(id)! }));
+}
+
+export async function postJson<T>(path: string, body: unknown, signal: AbortSignal): Promise<T> {
+  const res = await fetch(path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+    signal,
+  });
+  if (!res.ok) throw new Error(await errorText(res));
+  return res.json();
+}
+
+export function describeError(e: unknown) {
+  return e instanceof TypeError
+    ? "The server couldn't be reached. Check your connection and try again."
+    : (e as Error).message;
 }

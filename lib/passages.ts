@@ -1,4 +1,4 @@
-import type { Passage, Rect } from "./types";
+import type { BlockTag, Passage, Rect } from "./types";
 
 type Span = { start: number; end: number; x: number; y: number; w: number; h: number };
 export type TextRun = { str: string; x: number; baseline: number; w: number; h: number };
@@ -6,7 +6,7 @@ export type TextRun = { str: string; x: number; baseline: number; w: number; h: 
 const MAX_PASSAGE = 450;
 
 /** Joins positioned text runs into page text, keeping where each run came from. */
-export function layoutText(runs: TextRun[]) {
+export function layoutText(runs: TextRun[], sizeJump: number) {
   let text = "";
   const spans: Span[] = [];
   let prev: TextRun | null = null;
@@ -21,7 +21,7 @@ export function layoutText(runs: TextRun[]) {
       const tallest = Math.max(run.h, prev.h);
       if (drop > tallest * 0.5) {
         const newBlock =
-          drop > tallest * 1.75 || Math.abs(run.h - prev.h) / tallest > 0.08;
+          drop > tallest * 1.75 || Math.abs(run.h - prev.h) / tallest > sizeJump;
         text = text.trimEnd() + (newBlock ? "\n" : " ");
       }
     }
@@ -107,8 +107,10 @@ export function passagesForPage(
   width: number,
   height: number,
   firstId: number,
+  /** How different two lines' text sizes must be to count as heading and body. */
+  sizeJump = 0.08,
 ): Passage[] {
-  const { text, spans } = layoutText(runs);
+  const { text, spans } = layoutText(runs, sizeJump);
   const out: Passage[] = [];
   for (let [start, end] of sentences(text)) {
     while (start < end && /\s/.test(text[start])) start++;
@@ -123,4 +125,21 @@ export function passagesForPage(
     });
   }
   return out;
+}
+
+export type Block = { tag: BlockTag; text: string };
+
+/** Splits text blocks into passages. Every heading starts a new section. */
+export function passagesForBlocks(blocks: Block[]) {
+  const passages: Passage[] = [];
+  const sections: string[] = [];
+  blocks.forEach(({ tag, text }, block) => {
+    if (tag === "heading" || sections.length === 0) sections.push(tag === "heading" ? text : "");
+    for (const [start, end] of sentences(text.replace(/\n/g, " "))) {
+      const piece = text.slice(start, end).trim();
+      if (!piece) continue;
+      passages.push({ id: passages.length, page: sections.length, text: piece, rects: [], block, tag });
+    }
+  });
+  return { passages, sections };
 }

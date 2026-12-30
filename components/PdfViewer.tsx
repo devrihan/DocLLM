@@ -1,20 +1,22 @@
 "use client";
 
-import Link from "next/link";
 import type { PDFDocumentProxy } from "pdfjs-dist";
-import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { loadPdfJs, openPdf } from "@/lib/pdf";
-import type { Passage } from "@/lib/types";
+import type { Passage, ScannedLine } from "@/lib/types";
+import { ViewerHeader } from "./ViewerHeader";
 
 export type Target = { id: number; related: number[]; nonce: number };
 
 const GAP = 20;
+const NONE: never[] = [];
 const ZOOMS = [0.5, 0.75, 1, 1.25, 1.5, 2, 3];
 
-export function PdfViewer({ name, file, pages, marks, target }: {
-  name: string;
+export function PdfViewer({ title, file, pages, lines, marks, target }: {
+  title: React.ReactNode;
   file: ArrayBuffer;
   pages: [number, number][];
+  lines: ScannedLine[];
   marks: Passage[];
   target: Target | null;
 }) {
@@ -80,20 +82,23 @@ export function PdfViewer({ name, file, pages, marks, target }: {
     setCurrent(page);
   }
 
+  const byPage = useMemo(() => ({
+    marks: Map.groupBy(marks, (m) => m.page),
+    lines: Map.groupBy(lines, (l) => l.page),
+  }), [marks, lines]);
+
   const step = (by: number) => setZoom(ZOOMS[ZOOMS.indexOf(zoom) + by]);
   const zoomButton = "grid size-9 place-items-center rounded-md text-xl leading-none hover:bg-desk disabled:opacity-40";
 
   return (
     <div className="on-desk flex h-full flex-col text-desk-text">
-      <header className="flex items-center gap-4 bg-desk-deep px-4 py-2.5">
-        <Link href="/" className="shrink-0 rounded-md px-2 py-1.5 font-semibold text-white hover:bg-desk">All documents</Link>
-        <h1 className="min-w-0 flex-1 truncate" title={name}>{name}</h1>
+      <ViewerHeader title={title}>
         <p className="shrink-0 text-sm tabular-nums max-sm:hidden">Page {current} of {pages.length}</p>
         <div className="flex shrink-0">
           <button aria-label="Zoom out" disabled={zoom === ZOOMS[0]} onClick={() => step(-1)} className={zoomButton}>−</button>
           <button aria-label="Zoom in" disabled={zoom === ZOOMS.at(-1)} onClick={() => step(1)} className={zoomButton}>+</button>
         </div>
-      </header>
+      </ViewerHeader>
       <div ref={scroller} onScroll={onScroll} tabIndex={0} aria-label="Pages" className="relative min-h-0 flex-1 overflow-auto">
         {failed && <p role="alert" className="p-8 text-lg">The PDF couldn&apos;t be displayed. Delete it from your documents and add it again.</p>}
         {width > 0 && !failed && (
@@ -106,7 +111,8 @@ export function PdfViewer({ name, file, pages, marks, target }: {
                 scale={pageWidth / w}
                 width={pageWidth}
                 height={Math.round((pageWidth * h) / w)}
-                marks={marks.filter((m) => m.page === i + 1)}
+                marks={byPage.marks.get(i + 1) ?? NONE}
+                lines={byPage.lines.get(i + 1) ?? NONE}
                 activeId={target?.id}
                 nonce={target?.nonce}
               />
@@ -118,13 +124,14 @@ export function PdfViewer({ name, file, pages, marks, target }: {
   );
 }
 
-const Page = memo(function Page({ pdf, number, scale, width, height, marks, activeId, nonce }: {
+const Page = memo(function Page({ pdf, number, scale, width, height, marks, lines, activeId, nonce }: {
   pdf: PDFDocumentProxy | null;
   number: number;
   scale: number;
   width: number;
   height: number;
   marks: Passage[];
+  lines: ScannedLine[];
   activeId?: number;
   nonce?: number;
 }) {
@@ -140,6 +147,16 @@ const Page = memo(function Page({ pdf, number, scale, width, height, marks, acti
   return (
     <div ref={frame} data-page={number} className="relative bg-white shadow-[0_10px_26px_-10px_rgb(6_24_18/0.7)]" style={{ width, height }}>
       {near && pdf && <PageContent pdf={pdf} number={number} scale={scale} />}
+      {near && lines.map(({ text, rect: [x, y, w, h] }, i) => (
+        // Scans have no text of their own to select, so the recognised lines stand in.
+        <span
+          key={i}
+          className="absolute cursor-text overflow-hidden text-justify leading-none whitespace-nowrap text-transparent [text-align-last:justify] selection:bg-desk/30"
+          style={{ left: x * width, top: y * height, width: w * width, height: h * height, fontSize: h * height * 0.75 }}
+        >
+          {text}{" "}
+        </span>
+      ))}
       <div className="pointer-events-none absolute inset-0">
         {marks.flatMap((m) =>
           m.rects.map(([x, y, w, h], i) => (

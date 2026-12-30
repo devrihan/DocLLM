@@ -40,7 +40,8 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 
-# copied from pdfjs-dist at build time
+# copied from node_modules at build time
 /public/pdfjs/
+/public/tesseract/
 
 !.env.example
