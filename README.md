@@ -1,95 +1,49 @@
-# 📘 DocLLM: Your Intelligent Document Assistant
+# DocLLM
 
-**DocLLM** is a powerful document analysis tool built using **Streamlit** and **LangChain** that allows users to upload PDF documents and ask questions about the content. The app leverages **Ollama** for natural language processing and **gTTS** for text-to-speech functionality, enabling seamless interaction and spoken responses.
+Ask a PDF a question and see the exact lines the answer came from. Each answer links to its sources, and following a link opens the page with those lines highlighted.
 
+## Run it
 
+You need Node.js 22.13 or newer and a [Gemini API key](https://aistudio.google.com/apikey).
 
-## Features
+```bash
+npm install
+cp .env.example .env.local   # then paste your key into GEMINI_API_KEY
+npm run dev
+```
 
-- Upload PDF documents for analysis.
-- Ask questions related to the uploaded document.
-- Get concise, factual answers based on the document content.
-- Receive responses in both text and audio (text-to-speech).
-- Easily view and interact with the AI-powered assistant.
+Open http://localhost:3000 and add a PDF, or try the sample handbook.
 
+### Without a key
 
+`npm run fake-ai` starts a local stand-in for Gemini. It only quotes matching sentences, but every part of the app works against it. Put this in `.env.local`:
 
-## Technologies Used
+```
+GEMINI_API_KEY=fake
+GEMINI_BASE_URL=http://127.0.0.1:8791
+```
 
-- **Streamlit**: Web framework for building interactive web applications.
-- **LangChain**: Framework for building applications with LLMs (Large Language Models).
-- **Ollama**: LLM for generating responses based on document context.
-- **gTTS (Google Text-to-Speech)**: Converts generated text into speech.
-- **PDFPlumber**: For extracting text from PDF files.
-- **InMemoryVectorStore**: Used to store document embeddings for fast retrieval and similarity search.
+## How it works
 
+1. The browser reads the PDF with pdf.js and splits it into numbered, sentence-sized passages, keeping each one's position on the page.
+2. Documents up to 120,000 characters are sent to Gemini whole. Longer ones are indexed with `gemini-embedding-2` on the first question, and only the most relevant passages are sent.
+3. Gemini cites passages by number. The app turns those numbers into page links and highlights.
 
+PDFs, chats and indexes are stored in the browser's IndexedDB. Text from the document goes to Gemini when you ask a question. On Gemini's free tier, Google may use that text to improve its products, so don't use confidential documents with a free key.
 
-## Installation
+## Limits
 
-### Requirements
+- Scanned PDFs have no text to read, so they aren't supported yet.
+- Files can be up to 50 MB.
+- There is no login or rate limit yet. Add both before putting this on a public URL, or anyone can spend your API quota.
 
-To run this app locally, you need to install the following dependencies:
+## Code
 
-- Python 3.7 or higher
-- `pip`
-
-### Steps to Run
-
-1. **Clone the Repository:**
-
-    ```bash
-    git clone https://github.com/your-repository-name/docllm.git
-    cd docllm
-    ```
-
-2. **Install the Dependencies:**
-
-    It’s recommended to use a virtual environment. If you don’t have `virtualenv` installed, you can install it via:
-
-    ```bash
-    pip install virtualenv
-    ```
-
-    Then, create and activate your virtual environment:
-
-    ```bash
-    virtualenv venv
-    source venv/bin/activate  # On Windows: venv\Scripts\activate
-    ```
-
-3. **Install the Required Libraries:**
-
-    Install the required dependencies using `pip`:
-
-    ```bash
-    pip install -r requirements.txt
-    ```
-
-4. **Run the Application:**
-
-    After the dependencies are installed, run the Streamlit app:
-
-    ```bash
-    streamlit run app.py
-    ```
-
-    This will open the app in your browser. You can start uploading PDFs and asking questions.
-
-
-
-## Usage
-
-1. **Upload a PDF Document**: Click on the "Upload Research Document (PDF)" button to select your file.
-2. **Ask a Question**: Type your question in the text input box, and the app will analyze the document to provide an answer.
-3. **Listen to the Answer**: The answer will be displayed as text and also converted to speech for audio playback.
-
-## Acknowledgements
-
-- [Streamlit](https://streamlit.io/) for building interactive web apps.
-- [LangChain](https://langchain.com/) for powerful LLM integration.
-- [gTTS](https://gtts.readthedocs.io/en/latest/) for easy text-to-speech conversion.
-- [Ollama](https://ollama.com/) for advanced natural language processing.
-- [PDFPlumber](https://github.com/jsvine/pdfplumber) for extracting text from PDFs.
-
-
+| Path | What it does |
+|---|---|
+| `lib/pdf.ts`, `lib/passages.ts` | Read a PDF into positioned passages |
+| `lib/search.ts` | Index long documents and pick passages |
+| `lib/store.ts` | Browser storage |
+| `app/api/` | Gemini calls, so the key stays on the server |
+| `components/` | Interface |
+| `legacy/` | The original Streamlit and Ollama version |
