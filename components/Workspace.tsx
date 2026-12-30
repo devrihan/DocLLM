@@ -5,6 +5,7 @@ import { useParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { sourceLabel } from "@/lib/citations";
 import { openSpace } from "@/lib/store";
+import { SignInBanner } from "./Account";
 import { Chat, type ChatHandle } from "./Chat";
 import { PdfViewer, type Target } from "./PdfViewer";
 import { Podcast } from "./Podcast";
@@ -115,7 +116,7 @@ function Desk({ space }: { space: Space }) {
       {label}
     </button>
   );
-  const panelClass = (name: Tab) => `h-full ${panel === name ? "" : "hidden"}`;
+  const panelClass = (name: Tab) => `min-h-0 flex-1 ${panel === name ? "" : "hidden"}`;
 
   return (
     <SourcesContext value={context}>
@@ -143,8 +144,9 @@ function Desk({ space }: { space: Space }) {
         </section>
         <section
           aria-label="Tools"
-          className={`min-h-0 flex-1 bg-panel lg:col-start-2 lg:row-start-2 lg:block ${tab === "document" ? "hidden" : ""}`}
+          className={`min-h-0 flex-1 flex-col bg-panel lg:col-start-2 lg:row-start-2 lg:flex ${tab === "document" ? "hidden" : "flex"}`}
         >
+          <SignInBanner />
           <div className={panelClass("chat")}><Chat ref={chat} id={id} sources={sources} initial={space.messages} /></div>
           <div className={panelClass("study")}><Study id={id} sources={sources} initial={space.study} /></div>
           <div className={panelClass("podcast")}><Podcast id={id} sources={sources} initial={space.episode} /></div>

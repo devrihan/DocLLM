@@ -1,5 +1,6 @@
 import { AiError, deltas, errorResponse, interact, SPEECH_MODELS } from "@/lib/gemini";
 import { HOSTS } from "@/lib/hosts";
+import { spend } from "@/lib/quota";
 
 type Line = { speaker?: string; text: string };
 
@@ -15,6 +16,7 @@ export async function POST(request: Request) {
     ) {
       throw new AiError("That request isn't valid.", 400);
     }
+    await spend("speak");
     const dialogue = lines.every((l) => HOSTS.some((h) => h.name === l.speaker));
     const res = await interact(
       {

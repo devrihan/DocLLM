@@ -1,4 +1,5 @@
 import { AiError, deltas, documentText, errorResponse, interact, parsePassages, SOURCE_RULES } from "@/lib/gemini";
+import { spend } from "@/lib/quota";
 
 const INSTRUCTIONS = `You answer questions about one or more documents for the person reading them.
 
@@ -24,6 +25,7 @@ export async function POST(request: Request) {
     ) {
       throw new AiError("That request isn't valid.", 400);
     }
+    await spend("chat");
     const earlier = history
       .map((m) => `${m.role === "user" ? "Reader" : "You"}: ${m.text.slice(0, 4000)}`)
       .join("\n\n");

@@ -1,4 +1,5 @@
 import { AiError, callGemini, errorResponse } from "@/lib/gemini";
+import { spend } from "@/lib/quota";
 
 const MODEL = "models/gemini-embedding-2";
 
@@ -12,6 +13,7 @@ export async function POST(request: Request) {
     ) {
       throw new AiError("That request isn't valid.", 400);
     }
+    await spend("embed");
     const res = await callGemini(
       `${MODEL}:batchEmbedContents`,
       {

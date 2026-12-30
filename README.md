@@ -29,6 +29,22 @@ GEMINI_API_KEY=fake
 GEMINI_BASE_URL=http://127.0.0.1:8791
 ```
 
+## Sign-in and usage limits
+
+Reading documents needs no account. Anything that calls Gemini, and adding web pages, needs a Google sign-in and counts towards daily limits, per person and for everyone together.
+
+Without the two Supabase settings, `npm run dev` runs with no sign-in or limits, and a production build refuses to call Gemini.
+
+To turn it on:
+
+1. In a Supabase project, run `supabase/migrations/20261230120000_usage_limits.sql` in the SQL editor.
+2. In Google Cloud, create an OAuth client of type "Web application". Add `https://<project-ref>.supabase.co/auth/v1/callback` as an authorized redirect URI.
+3. In Supabase, under Authentication, turn on the Google provider with that client's ID and secret. The limits only accept Google accounts, so a project that also allows email sign-ups can be shared.
+4. Under URL Configuration, add `http://localhost:3000/auth/callback**` to the redirect URLs, and the same for your live address.
+5. Put the project URL and publishable key in `.env.local` (see `.env.example`) and restart.
+
+To change a limit, edit `docllm_private.limits` in Supabase. It applies straight away.
+
 ## How it works
 
 1. The browser reads the file and splits it into numbered, sentence-sized passages, keeping each one's position. Scanned pages go through tesseract.js, also in the browser.
@@ -45,7 +61,7 @@ Documents, chats and indexes are stored in the browser's IndexedDB. Text from th
 - Web pages that need a login or build their text with scripts can't be read.
 - Gemini's free tier has request limits. Podcasts and spoken answers use them up fastest.
 - Files can be up to 50 MB.
-- There is no login or rate limit yet. Add both before putting this on a public URL, or anyone can spend your API quota.
+- Requests that fail because Gemini is busy still count towards the daily limits.
 
 ## Code
 
@@ -56,5 +72,6 @@ Documents, chats and indexes are stored in the browser's IndexedDB. Text from th
 | `lib/search.ts` | Index long documents and pick passages |
 | `lib/store.ts` | Browser storage |
 | `app/api/` | Gemini calls, so the key stays on the server |
+| `lib/quota.ts`, `lib/supabase/`, `proxy.ts` | Sign-in and usage limits |
 | `components/` | Interface |
 | `legacy/` | The original Streamlit and Ollama version |

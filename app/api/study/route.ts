@@ -1,4 +1,5 @@
 import { AiError, documentText, errorResponse, generateJson, parsePassages, SOURCE_RULES } from "@/lib/gemini";
+import { spend } from "@/lib/quota";
 import type { Card, Question } from "@/lib/types";
 
 const text = { type: "string" };
@@ -74,6 +75,7 @@ export async function POST(request: Request) {
     const topic = typeof body.topic === "string" ? body.topic.slice(0, 300).trim() : "";
     if (!kind) throw new AiError("That request isn't valid.", 400);
 
+    await spend("study");
     const { instructions, schema, clean } = KINDS[kind];
     const input = `${documentText(passages)}\n\n${topic ? `Only cover this topic: ${topic}` : "Cover the most important content."}`;
     const ids = new Set(passages.map((p) => p.id));

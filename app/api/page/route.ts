@@ -1,5 +1,6 @@
 import { AiError, errorResponse } from "@/lib/gemini";
 import { fetchPage } from "@/lib/fetch-page";
+import { spend } from "@/lib/quota";
 
 export async function POST(request: Request) {
   try {
@@ -7,6 +8,7 @@ export async function POST(request: Request) {
     if (typeof body?.url !== "string" || !body.url.trim() || body.url.length > 2000) {
       throw new AiError("Enter a web address.", 400);
     }
+    await spend("page");
     const signal = AbortSignal.any([request.signal, AbortSignal.timeout(20_000)]);
     const page = await fetchPage(body.url.trim(), signal);
     return new Response(new Uint8Array(page.data), {

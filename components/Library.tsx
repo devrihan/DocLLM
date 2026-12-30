@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { Account } from "./Account";
 import { ACCEPT, importFile, importUrl } from "@/lib/ingest";
 import { describeError } from "@/lib/search";
 import { deleteDoc, deleteSet, listLibrary, openSet } from "@/lib/store";
@@ -24,6 +25,11 @@ export function Library() {
   const [picked, setPicked] = useState<string[] | null>(null);
 
   useEffect(() => {
+    if (new URLSearchParams(location.search).get("signin") === "failed") {
+      history.replaceState(null, "", "/");
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- the address is only known in the browser
+      setErrors(["Google sign-in didn't finish. Try again."]);
+    }
     listLibrary().then(setLibrary, () => {
       setLibrary({ docs: [], sets: [] });
       setErrors(["This browser is blocking storage, so documents can't be kept. Try a normal, non-private window."]);
@@ -106,7 +112,10 @@ export function Library() {
       }}
     >
       <div className="mx-auto max-w-6xl px-5 pb-28 sm:px-10">
-        <p className="py-7 font-serif text-xl font-semibold text-white">DocLLM</p>
+        <header className="flex min-h-21 items-center justify-between gap-4 py-4">
+          <p className="font-serif text-xl font-semibold text-white">DocLLM</p>
+          <Account />
+        </header>
 
         <section className="grid items-center gap-12 py-6 lg:grid-cols-[1.1fr_1fr] lg:gap-20 lg:py-10">
           <div>

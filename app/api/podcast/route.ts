@@ -1,5 +1,6 @@
 import { AiError, documentText, errorResponse, generateJson, parsePassages, SOURCE_RULES } from "@/lib/gemini";
 import { HOSTS } from "@/lib/hosts";
+import { spend } from "@/lib/quota";
 import type { Line } from "@/lib/types";
 
 const [HOST, GUEST] = HOSTS.map((h) => h.name);
@@ -37,6 +38,7 @@ export async function POST(request: Request) {
   try {
     const body = await request.json().catch(() => null);
     const passages = parsePassages(body?.passages);
+    await spend("podcast");
     const ids = new Set(passages.map((p) => p.id));
     const data = await generateJson(
       { instructions: INSTRUCTIONS, schema: SCHEMA, input: `${documentText(passages)}\n\nWrite the episode.` },
