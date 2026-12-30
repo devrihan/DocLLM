@@ -2,6 +2,8 @@
 
 Ask a document a question and see the exact lines the answer came from. Each answer links to its sources, and following a link opens the page with those lines highlighted.
 
+**Live: [docllm-three.vercel.app](https://docllm-three.vercel.app)**. Reading documents needs no account. The AI features need a Google sign-in and have daily limits.
+
 ![DocLLM walkthrough: opening a document, asking a question, following the answer to its highlighted source, seeing the retrieved chunks, and taking a quiz](docs/walkthrough.gif)
 
 *A 15-second tour using the sample handbook. The replies are real Gemini output, replayed with the waiting time cut.*
