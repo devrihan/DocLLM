@@ -1,11 +1,11 @@
 import { getVectors, saveVectors, type Source } from "./store";
 import type { Passage } from "./types";
 
-/** Up to this much text is sent whole, which answers better than search. */
+/** Study sets and podcasts cover a whole document, so they read up to this much of it. */
 export const WHOLE_CHARS = 120_000;
 const CHUNK_CHARS = 1100;
 const BATCH = 50;
-const TOP_CHUNKS = 14;
+const TOP_CHUNKS = 10;
 
 export type Chunk = { from: number; to: number };
 
@@ -91,15 +91,16 @@ function merge(groups: Passage[][]) {
 
 const fits = (sources: Source[]) => sources.reduce((n, s) => n + s.meta.chars, 0) <= WHOLE_CHARS;
 
-/** Picks the passages the model should read to answer `query`. */
+/**
+ * Retrieval: embeds the question, compares it with every chunk's embedding and
+ * returns the passages of the closest chunks for the model to answer from.
+ */
 export async function selectPassages(
   sources: Source[],
   query: string,
   signal: AbortSignal,
   onStatus: (status: string) => void,
 ): Promise<Passage[]> {
-  if (fits(sources)) return sources.flatMap((s) => s.passages);
-
   const perSource = [];
   for (const source of sources) perSource.push(await indexed(source, signal, onStatus));
 

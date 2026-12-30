@@ -47,9 +47,15 @@ To change a limit, edit `docllm_private.limits` in Supabase. It applies straight
 
 ## How it works
 
-1. The browser reads the file and splits it into numbered, sentence-sized passages, keeping each one's position. Scanned pages go through tesseract.js, also in the browser.
-2. Up to 120,000 characters are sent to Gemini whole. Longer material is indexed with `gemini-embedding-2` on the first question, and only the most relevant passages are sent.
-3. Gemini cites passages by number. The app turns those numbers into page links and highlights.
+DocLLM uses retrieval-augmented generation (RAG): it finds the relevant parts of a document first, then has the model answer from those parts only.
+
+1. **Read:** the browser extracts the text and splits it into numbered, sentence-sized passages, keeping each one's position. Scanned pages go through tesseract.js, also in the browser.
+2. **Chunk:** neighbouring passages are grouped into chunks of about 1,100 characters. Each chunk repeats the last passage of the one before, so ideas aren't cut in half.
+3. **Embed:** on the first question, each chunk becomes a 768-number vector with `gemini-embedding-2`. Vectors are kept in the browser and reused.
+4. **Retrieve:** the question is embedded too and compared with every chunk by cosine similarity. The 10 closest chunks are kept, plus the document's opening and at least two chunks from each document when asking several.
+5. **Generate:** Gemini answers from those chunks and cites passages by number. The app turns the numbers into links and highlights.
+
+Flashcards, quizzes and podcasts cover a whole document rather than one question, so they read up to 120,000 characters of it directly. A quiz or card set on a topic uses retrieval.
 
 If a Gemini model is busy or silent, the app moves on to the next of three models.
 
@@ -69,7 +75,7 @@ Documents, chats and indexes are stored in the browser's IndexedDB. Text from th
 |---|---|
 | `lib/ingest.ts`, `lib/pdf.ts`, `lib/ocr.ts`, `lib/passages.ts` | Read files into positioned passages |
 | `lib/fetch-page.ts` | Fetch web pages, refusing private network addresses |
-| `lib/search.ts` | Index long documents and pick passages |
+| `lib/search.ts` | Chunking, embedding and retrieval |
 | `lib/store.ts` | Browser storage |
 | `app/api/` | Gemini calls, so the key stays on the server |
 | `lib/quota.ts`, `lib/supabase/`, `proxy.ts` | Sign-in and usage limits |

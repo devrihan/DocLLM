@@ -8,7 +8,7 @@ const NAMES = {
   study: "study sets",
   podcast: "podcasts",
   speak: "spoken answers",
-  embed: "long-document searches",
+  embed: "document searches",
   page: "web pages",
 };
 
