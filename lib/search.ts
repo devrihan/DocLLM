@@ -1,5 +1,6 @@
+import { asksForReferences, referenceIds } from "./references";
 import { getVectors, saveVectors, type Source } from "./store";
-import type { Passage } from "./types";
+import type { FoundChunk, Passage } from "./types";
 
 /** Study sets and podcasts cover a whole document, so they read up to this much of it. */
 export const WHOLE_CHARS = 120_000;
@@ -100,24 +101,39 @@ export async function selectPassages(
   query: string,
   signal: AbortSignal,
   onStatus: (status: string) => void,
-): Promise<Passage[]> {
+): Promise<{ passages: Passage[]; search: { chunks: FoundChunk[]; total: number } }> {
   const perSource = [];
-  for (const source of sources) perSource.push(await indexed(source, signal, onStatus));
+  for (const source of sources) {
+    const chunks = await indexed(source, signal, onStatus);
+    const skip = referenceIds(source.passages, source.meta.sections);
+    const useful = chunks.filter((c) => c.passages.filter((p) => skip.has(p.id)).length <= c.passages.length / 2);
+    perSource.push(asksForReferences(query) || useful.length === 0 ? chunks : useful);
+  }
 
   onStatus("Finding the relevant parts");
   const [q] = await embed([`task: question answering | query: ${query.slice(0, 3500)}`], signal);
-  const ranked = perSource.map((chunks) =>
-    chunks
-      .map((c) => ({ passages: c.passages, score: dot(q, c.vector) }))
-      .sort((a, b) => b.score - a.score),
-  );
-  return merge([
+  const scored = perSource.map((chunks) => chunks.map((c) => ({ passages: c.passages, score: dot(q, c.vector) })));
+  const best = (chunks: (typeof scored)[number], count: number) =>
+    [...chunks].sort((a, b) => b.score - a.score).slice(0, count);
+
+  const picked = new Set([
+    ...best(scored.flat(), TOP_CHUNKS),
     // A document's opening usually says what it is, which helps broad questions.
-    ...perSource.map((chunks) => chunks[0].passages),
+    ...scored.map((chunks) => chunks[0]),
     // Every document gets a say, so questions that compare them can be answered.
-    ...ranked.flatMap((r) => r.slice(0, 2).map((c) => c.passages)),
-    ...ranked.flat().sort((a, b) => b.score - a.score).slice(0, TOP_CHUNKS).map((c) => c.passages),
+    ...scored.flatMap((chunks) => best(chunks, 2)),
   ]);
+  return {
+    passages: merge([...picked].map((c) => c.passages)),
+    search: {
+      total: scored.flat().length,
+      chunks: best([...picked], picked.size).map(({ passages, score }) => ({
+        from: passages[0].id,
+        to: passages.at(-1)!.id,
+        score,
+      })),
+    },
+  };
 }
 
 /** Picks passages spread evenly over everything, for study sets and podcasts. */

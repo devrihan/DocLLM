@@ -27,7 +27,7 @@ export function Study({ id, sources, initial }: { id: string; sources: Source[];
     try {
       const about = topic.trim();
       const passages = about
-        ? await selectPassages(sources, about, abort.signal, setStatus)
+        ? (await selectPassages(sources, about, abort.signal, setStatus)).passages
         : samplePassages(sources);
       setStatus(kind === "cards" ? "Writing flashcards" : "Writing questions");
       const made = await postJson<StudySet>("/api/study", { kind, topic: about, passages: forApi(sources, passages) }, abort.signal);

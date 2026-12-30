@@ -5,6 +5,7 @@ import Markdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { speak, speechPieces } from "@/lib/audio";
 import { citedIds, linkCitations, plainText } from "@/lib/citations";
+import { Retrieval } from "./Retrieval";
 import type { Message } from "@/lib/types";
 import { SourceLink, useSources } from "./SourceLink";
 
@@ -32,12 +33,13 @@ export const Answer = memo(function Answer({ message, streaming }: { message: Me
           {linkCitations(message.text, (id) => find(id)?.label)}
         </Markdown>
       </div>
-      {!streaming && <Actions text={plainText(message.text)} />}
+      {!streaming && <Actions text={plainText(message.text)} message={message} />}
     </div>
   );
 });
 
-function Actions({ text }: { text: string }) {
+function Actions({ text, message }: { text: string; message: Message }) {
+  const [explained, setExplained] = useState(false);
   const [state, setState] = useState<"idle" | "preparing" | "ready" | "playing">("idle");
   const [basic, setBasic] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -105,12 +107,18 @@ function Actions({ text }: { text: string }) {
 
   const style = "underline decoration-line underline-offset-4 hover:decoration-ink";
   return (
+    <>
     <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-sm text-muted">
       <button onClick={listen} className={style}>
         {{ idle: "Listen", preparing: "Preparing audio…", ready: "Play", playing: "Stop listening" }[state]}
       </button>
       <button onClick={copy} className={style}>{copied ? "Copied" : "Copy"}</button>
+      {message.search && (
+        <button onClick={() => setExplained(!explained)} aria-expanded={explained} className={style}>How this was found</button>
+      )}
       {basic && <span>Using this browser&apos;s voice, because the natural one isn&apos;t available right now.</span>}
     </div>
+    {explained && message.search && <Retrieval search={message.search} cited={citedIds(message.text)} />}
+    </>
   );
 }

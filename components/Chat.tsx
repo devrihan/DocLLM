@@ -69,7 +69,8 @@ export function Chat({ id, sources, initial, ref }: {
       // The previous question gives a follow-up like "and for films?" its subject.
       const previous = history.findLast((m) => m.role === "user");
       const query = previous ? `${withQuote(previous)} ${question}` : question;
-      const selected = await selectPassages(sources, query, abort.signal, setStatus);
+      const { passages: selected, search } = await selectPassages(sources, query, abort.signal, setStatus);
+      reply.search = search;
       setStatus("Writing an answer");
       const res = await fetch("/api/chat", {
         method: "POST",

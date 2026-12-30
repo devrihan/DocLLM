@@ -2,9 +2,14 @@
 
 Ask a document a question and see the exact lines the answer came from. Each answer links to its sources, and following a link opens the page with those lines highlighted.
 
+![DocLLM walkthrough: opening a document, asking a question, following the answer to its highlighted source, seeing the retrieved chunks, and taking a quiz](docs/walkthrough.gif)
+
+*A 15-second tour using the sample handbook. The replies are real Gemini output, replayed with the waiting time cut.*
+
 - **Read anything:** PDFs, scanned PDFs, Word files, text, Markdown and web pages
 - **Ask several together:** choose up to 10 documents and compare them in one chat
 - **Select to ask:** select text to explain, simplify, translate or ask about it
+- **See how it was found:** the chunks retrieved for each answer, with similarity scores
 - **Study:** flashcards and quizzes, on everything or one topic
 - **Listen:** answers in a natural voice, or a short two-person podcast with a linked transcript
 
@@ -52,8 +57,10 @@ DocLLM uses retrieval-augmented generation (RAG): it finds the relevant parts of
 1. **Read:** the browser extracts the text and splits it into numbered, sentence-sized passages, keeping each one's position. Scanned pages go through tesseract.js, also in the browser.
 2. **Chunk:** neighbouring passages are grouped into chunks of about 1,100 characters. Each chunk repeats the last passage of the one before, so ideas aren't cut in half.
 3. **Embed:** on the first question, each chunk becomes a 768-number vector with `gemini-embedding-2`. Vectors are kept in the browser and reused.
-4. **Retrieve:** the question is embedded too and compared with every chunk by cosine similarity. The 10 closest chunks are kept, plus the document's opening and at least two chunks from each document when asking several.
+4. **Retrieve:** the question is embedded too and compared with every chunk by cosine similarity. The 10 closest chunks are kept, plus the document's opening and at least two chunks from each document when asking several. Reference lists are left out unless the question asks about them.
 5. **Generate:** Gemini answers from those chunks and cites passages by number. The app turns the numbers into links and highlights.
+
+"How this was found" under an answer lists the retrieved chunks with their similarity scores, and shows which ones the answer cited.
 
 Flashcards, quizzes and podcasts cover a whole document rather than one question, so they read up to 120,000 characters of it directly. A quiz or card set on a topic uses retrieval.
 
@@ -76,6 +83,7 @@ Documents, chats and indexes are stored in the browser's IndexedDB. Text from th
 | `lib/ingest.ts`, `lib/pdf.ts`, `lib/ocr.ts`, `lib/passages.ts` | Read files into positioned passages |
 | `lib/fetch-page.ts` | Fetch web pages, refusing private network addresses |
 | `lib/search.ts` | Chunking, embedding and retrieval |
+| `lib/references.ts` | Finds reference lists so search can skip them |
 | `lib/store.ts` | Browser storage |
 | `app/api/` | Gemini calls, so the key stays on the server |
 | `lib/quota.ts`, `lib/supabase/`, `proxy.ts` | Sign-in and usage limits |

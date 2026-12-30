@@ -34,7 +34,17 @@ export type DocMeta = {
 /** Text found on a scanned page, so it can still be selected. */
 export type ScannedLine = { page: number; text: string; rect: Rect };
 
-export type Message = { id: string; role: "user" | "assistant"; text: string; quote?: string };
+/** A chunk the search picked: its first and last passage, and its similarity to the question. */
+export type FoundChunk = { from: number; to: number; score: number };
+
+export type Message = {
+  id: string;
+  role: "user" | "assistant";
+  text: string;
+  quote?: string;
+  /** Answers only: what retrieval picked, best first, out of how many chunks. */
+  search?: { chunks: FoundChunk[]; total: number };
+};
 
 /** Several documents asked together. `offset` keeps passage ids unique across them. */
 export type DocSet = { id: string; members: { doc: string; offset: number }[]; openedAt: number };
