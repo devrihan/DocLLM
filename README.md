@@ -18,7 +18,7 @@ cp .env.example .env.local   # then paste your key into GEMINI_API_KEY
 npm run dev
 ```
 
-Open http://localhost:3000 and add a document, or try the sample handbook.
+Open http://localhost:3020 and add a document, or try the sample handbook.
 
 ### Without a key
 
@@ -40,7 +40,7 @@ To turn it on:
 1. In a Supabase project, run `supabase/migrations/20261230120000_usage_limits.sql` in the SQL editor.
 2. In Google Cloud, create an OAuth client of type "Web application". Add `https://<project-ref>.supabase.co/auth/v1/callback` as an authorized redirect URI.
 3. In Supabase, under Authentication, turn on the Google provider with that client's ID and secret. The limits only accept Google accounts, so a project that also allows email sign-ups can be shared.
-4. Under URL Configuration, add `http://localhost:3000/auth/callback**` to the redirect URLs, and the same for your live address.
+4. Under URL Configuration, add `http://localhost:3020/auth/callback**` to the redirect URLs, and the same for your live address.
 5. Put the project URL and publishable key in `.env.local` (see `.env.example`) and restart.
 
 To change a limit, edit `docllm_private.limits` in Supabase. It applies straight away.
