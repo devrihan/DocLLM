@@ -171,7 +171,8 @@ export function Library() {
               </div>
             )}
             <p className="mt-8 max-w-[56ch] text-sm leading-relaxed">
-              Your documents and chats stay in this browser. When you ask a question or make a quiz or podcast, text from the document is sent to Google Gemini.
+              Your documents and chats stay in this browser. When you ask a question or make a quiz or podcast, text from the document is sent to Google Gemini.{" "}
+              <Link href="/privacy" className="underline underline-offset-4">Privacy</Link>
             </p>
           </div>
           <Demo />
